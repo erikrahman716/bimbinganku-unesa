@@ -562,7 +562,7 @@
                         <!-- Collapsible Gemini API Key Config -->
                         <div id="gemini-api-box" class="hidden p-3 rounded-xl bg-white border border-indigo-200 space-y-2 text-xs">
                             <div class="text-[11px] text-slate-600">
-                                Masukkan <strong>Google Gemini API Key</strong> (opsional) untuk analisis AI mendalam menggunakan model <code>gemini-2.5-flash</code>. Jika kosong, sistem memakai <strong>AI Analyzer Bawaan</strong>.
+                                Masukkan <strong>Google Gemini API Key</strong> (opsional) untuk analisis AI mendalam menggunakan model <code>gemini-3.5-flash-lite</code>. Jika kosong, sistem memakai <strong>AI Analyzer Bawaan</strong>.
                             </div>
                             <div class="flex gap-2">
                                 <input type="password" id="input-gemini-key" placeholder="AIzaSy..." class="flex-1 px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500">
@@ -2206,7 +2206,7 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
 6. PENILAIAN AKHIR KELAYAKAN SIDANG SEMPRO
 - Berikan status tegas salah satu dari: [LAYAK SIDANG SEMPRO], [LAYAK SIDANG SEMPRO DENGAN REVISI MINOR], atau [BELUM LAYAK SIDANG SEMPRO (PERLU REVISI MAYOR)] beserta alasan singkat 2-3 kalimat.`;
 
-                    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+                    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({

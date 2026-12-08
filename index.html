@@ -1235,7 +1235,35 @@
                 reader.readAsDataURL(file);
             });
         }
-
+async function fetchTextFromGoogleLink(url) {
+    if (!url) return '';
+    try {
+        // 1. Jika link Google Docs -> ambil langsung format TXT
+        const docMatch = url.match(/docs\.google\.com\/document\/d\/([a-zA-Z0-9_-]+)/);
+        if (docMatch && docMatch[1]) {
+            const exportUrl = `https://docs.google.com/document/d/${docMatch[1]}/export?format=txt`;
+            const res = await fetch(exportUrl);
+            if (res.ok) {
+                const txt = await res.text();
+                if (txt && txt.trim().length > 30 && !txt.includes('<!DOCTYPE html>')) {
+                    return txt.trim();
+                }
+            }
+        }
+        // 2. Fallback untuk link Google Drive / halaman web publik
+        const proxyRes = await fetch(`https://r.jina.ai/${url}`);
+        if (proxyRes.ok) {
+            const proxyTxt = await proxyRes.text();
+            if (proxyTxt && proxyTxt.trim().length > 30) {
+                return proxyTxt.trim();
+            }
+        }
+    } catch (err) {
+        console.warn('Gagal menarik teks dari link:', err);
+    }
+    return '';
+}
+        
         async function extractTextFromFile(file) {
             if (!file) return '';
             const name = file.name.toLowerCase();
@@ -1921,6 +1949,18 @@
             const initialText = sub.extractedText || `Judul Skripsi: ${st.title || '-'}\nTopik Konsultasi: ${sub.topic}\nCatatan Mahasiswa: ${sub.notes || '-'}`;
             document.getElementById('on-extracted-text').value = initialText;
             updateAiCharCount();
+            if (sub.fileLink && (!sub.extractedText || sub.extractedText.length < 150)) {
+    document.getElementById('on-extracted-text').value = 'Sedang mengambil isi dokumen dari tautan Google Docs/Drive...';
+    fetchTextFromGoogleLink(sub.fileLink).then(linkTxt => {
+        if (linkTxt) {
+            sub.extractedText = linkTxt;
+            document.getElementById('on-extracted-text').value = linkTxt;
+            updateAiCharCount();
+        } else {
+            document.getElementById('on-extracted-text').value = initialText + '\n\n[Catatan: Pastikan akses link Google Docs/Drive sudah diatur ke "Siapa saja yang memiliki link" agar isi dokumen dapat dibaca otomatis.]';
+        }
+    });
+}
 
             document.getElementById('ai-result-container').classList.add('hidden');
             const badgesEl = document.getElementById('ai-integrity-badges');
@@ -3755,6 +3795,10 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
             if (!extractedText && notes) {
                 extractedText = notes;
             }
+            if (fileLink && (!extractedText || extractedText === notes)) {
+    const linkText = await fetchTextFromGoogleLink(fileLink);
+    if (linkText) extractedText = linkText;
+}
 
             appState.onlineSubmissions.push({
                 id: 'on_' + Date.now(),

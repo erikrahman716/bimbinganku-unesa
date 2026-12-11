@@ -1005,6 +1005,7 @@
         let isDosenOrigin = false;
         let currentTab = '';
         let agendaSelectedDate = getTodayStr(0);
+        let agendaOnlineFilter = 'unreviewed';
         let aptFilterStatus = 'all';
         let onlineFilterStatus = 'all';
         let roleFilterGlobal = 'all';
@@ -2618,6 +2619,11 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
             const pendingMhsCount = appState.students.filter(s => s.status === 'pending').length;
             const dayOfflineApts = appState.appointments.filter(a => a.date === agendaSelectedDate && (a.status === 'approved' || a.status === 'completed'));
             const dayOnlineSubs = appState.onlineSubmissions.filter(o => o.date === agendaSelectedDate && o.status !== 'rejected');
+            const unreviewedOnlineSubs = dayOnlineSubs.filter(o => o.status !== 'reviewed');
+            const reviewedOnlineSubs = dayOnlineSubs.filter(o => o.status === 'reviewed');
+            const filteredDayOnlineSubs = agendaOnlineFilter === 'unreviewed'
+                ? unreviewedOnlineSubs
+                : (agendaOnlineFilter === 'reviewed' ? reviewedOnlineSubs : dayOnlineSubs);
             const quotaInfo = appState.quotas.find(q => q.date === agendaSelectedDate);
 
             const maxOnline = quotaInfo ? ((quotaInfo.isOpen && quotaInfo.isOnlineOpen !== false) ? quotaInfo.maxOnline : 0) : 4;
@@ -2688,46 +2694,67 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
                         <!-- ONLINE LIST ON DATE -->
                         <div class="bg-white rounded-3xl border border-sky-200/80 p-5 shadow-2xs space-y-3">
-                            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 pb-3">
                                 <div class="flex items-center gap-2">
-                                    <span class="w-7 h-7 rounded-lg bg-sky-600 text-white flex items-center justify-center"><i data-lucide="cloud" class="w-4 h-4"></i></span>
+                                    <span class="w-7 h-7 rounded-lg bg-sky-600 text-white flex items-center justify-center shrink-0"><i data-lucide="cloud" class="w-4 h-4"></i></span>
                                     <div>
                                         <h3 class="text-sm font-extrabold text-slate-900">Bimbingan Online (${dayOnlineSubs.length}/${maxOnline})</h3>
                                         <p class="text-[11px] text-slate-500">Kirim file saja tanpa jam tatap muka</p>
                                     </div>
                                 </div>
+
+                                <div class="flex flex-wrap items-center gap-1 bg-slate-100/90 p-1 rounded-xl self-start sm:self-auto">
+                                    <button type="button" onclick="agendaOnlineFilter = 'unreviewed'; renderWorkspace();"
+                                        class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${agendaOnlineFilter === 'unreviewed' ? 'bg-white text-sky-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}">
+                                        Belum Dikoreksi (${unreviewedOnlineSubs.length})
+                                    </button>
+                                    <button type="button" onclick="agendaOnlineFilter = 'reviewed'; renderWorkspace();"
+                                        class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${agendaOnlineFilter === 'reviewed' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}">
+                                        Sudah Dikoreksi (${reviewedOnlineSubs.length})
+                                    </button>
+                                    <button type="button" onclick="agendaOnlineFilter = 'all'; renderWorkspace();"
+                                        class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${agendaOnlineFilter === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}">
+                                        Semua (${dayOnlineSubs.length})
+                                    </button>
+                                </div>
                             </div>
 
-                            ${dayOnlineSubs.length === 0 ? `
-                                <div class="py-8 text-center text-xs text-slate-400">Belum ada mahasiswa bimbingan online pada tanggal ini.</div>
-                            ` : dayOnlineSubs.map(sub => {
-                                const st = appState.students.find(s => s.id === sub.studentId) || {};
-                                const isRev = sub.status === 'reviewed';
-                                return `
-                                    <div class="p-3.5 rounded-2xl border ${isRev ? 'bg-emerald-50/40 border-emerald-200' : 'bg-sky-50/50 border-sky-200'} space-y-2">
-                                        <div class="flex flex-wrap items-center justify-between gap-2">
-                                            <span class="text-xs font-extrabold text-slate-900">${st.name || 'Mahasiswa'} (${st.nim || '-'})</span>
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${isRev ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${isRev ? 'Sudah Dikoreksi' : 'Baru'}</span>
-                                        </div>
-                                        <div class="flex flex-wrap items-center gap-1.5">${renderStudentRoleBadge(st, true)}</div>
-                                        <div class="text-xs text-slate-700"><strong>Topik:</strong> ${sub.topic}</div>
-                                        <div class="flex flex-wrap justify-end gap-1.5">
-                                            <button onclick="openOnlineReviewModal('${sub.id}')" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold transition flex items-center gap-1">
-                                                <i data-lucide="sparkles" class="w-3 h-3"></i>
-                                                <span>${isRev ? 'Edit Koreksi' : 'Koreksi (AI) & Kirim Revisi'}</span>
-                                            </button>
-                                            <button onclick="rejectOnlineSubmission('${sub.id}')" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-amber-50 border border-amber-300 text-amber-700 text-[11px] font-bold transition flex items-center gap-1">
-                                                <i data-lucide="x-circle" class="w-3 h-3"></i>
-                                                <span>Reject</span>
-                                            </button>
-                                            <button onclick="deleteOnlineSubmission('${sub.id}')" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-rose-600 text-[11px] font-bold transition flex items-center gap-1">
-                                                <i data-lucide="trash-2" class="w-3 h-3"></i>
-                                                <span>Hapus</span>
-                                            </button>
-                                        </div>
+                            <div class="max-h-[500px] overflow-y-auto space-y-3 pr-1">
+                                ${filteredDayOnlineSubs.length === 0 ? `
+                                    <div class="py-8 text-center text-xs text-slate-400">
+                                        ${dayOnlineSubs.length === 0
+                                            ? 'Belum ada mahasiswa bimbingan online pada tanggal ini.'
+                                            : 'Tidak ada pengajuan bimbingan online pada kategori filter ini.'}
                                     </div>
-                                `;
-                            }).join('')}
+                                ` : filteredDayOnlineSubs.map(sub => {
+                                    const st = appState.students.find(s => s.id === sub.studentId) || {};
+                                    const isRev = sub.status === 'reviewed';
+                                    return `
+                                        <div class="p-3.5 rounded-2xl border ${isRev ? 'bg-emerald-50/40 border-emerald-200' : 'bg-sky-50/50 border-sky-200'} space-y-2">
+                                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                                <span class="text-xs font-extrabold text-slate-900">${st.name || 'Mahasiswa'} (${st.nim || '-'})</span>
+                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${isRev ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${isRev ? 'Sudah Dikoreksi' : 'Baru'}</span>
+                                            </div>
+                                            <div class="flex flex-wrap items-center gap-1.5">${renderStudentRoleBadge(st, true)}</div>
+                                            <div class="text-xs text-slate-700"><strong>Topik:</strong> ${sub.topic}</div>
+                                            <div class="flex flex-wrap justify-end gap-1.5">
+                                                <button onclick="openOnlineReviewModal('${sub.id}')" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold transition flex items-center gap-1">
+                                                    <i data-lucide="sparkles" class="w-3 h-3"></i>
+                                                    <span>${isRev ? 'Edit Koreksi' : 'Koreksi (AI) & Kirim Revisi'}</span>
+                                                </button>
+                                                <button onclick="rejectOnlineSubmission('${sub.id}')" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-amber-50 border border-amber-300 text-amber-700 text-[11px] font-bold transition flex items-center gap-1">
+                                                    <i data-lucide="x-circle" class="w-3 h-3"></i>
+                                                    <span>Reject</span>
+                                                </button>
+                                                <button onclick="deleteOnlineSubmission('${sub.id}')" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-rose-600 text-[11px] font-bold transition flex items-center gap-1">
+                                                    <i data-lucide="trash-2" class="w-3 h-3"></i>
+                                                    <span>Hapus</span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
                         </div>
 
                         <!-- OFFLINE LIST ON DATE -->

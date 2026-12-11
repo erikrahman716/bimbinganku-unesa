@@ -1856,7 +1856,8 @@
                                 ${[
                                     { id: 'all', label: 'Semua' },
                                     { id: 'submitted', label: 'Perlu Dikoreksi' },
-                                    { id: 'reviewed', label: 'Sudah Dikoreksi' }
+                                    { id: 'reviewed', label: 'Sudah Dikoreksi' },
+                                    { id: 'rejected', label: 'Ditolak' }
                                 ].map(f => `
                                     <button onclick="onlineFilterStatus = '${f.id}'; renderWorkspace();"
                                         class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${onlineFilterStatus === f.id ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
@@ -1880,13 +1881,29 @@
                                     ${filtered.slice().reverse().map(sub => {
                                         const st = appState.students.find(s => s.id === sub.studentId) || {};
                                         const isReviewed = sub.status === 'reviewed';
+                                        const isRejected = sub.status === 'rejected';
+                                        const cardStyle = isRejected
+                                            ? 'bg-rose-50/40 border-rose-200'
+                                            : isReviewed
+                                                ? 'bg-emerald-50/30 border-emerald-200'
+                                                : 'bg-sky-50/40 border-sky-200';
+                                        const badgeStyle = isRejected
+                                            ? 'bg-rose-100 text-rose-800'
+                                            : isReviewed
+                                                ? 'bg-emerald-100 text-emerald-800'
+                                                : 'bg-amber-100 text-amber-800';
+                                        const badgeLabel = isRejected
+                                            ? 'Ditolak'
+                                            : isReviewed
+                                                ? 'Sudah Dikoreksi'
+                                                : 'Menunggu Koreksi';
                                         return `
-                                            <div class="p-4 rounded-2xl border ${isReviewed ? 'bg-emerald-50/30 border-emerald-200' : 'bg-sky-50/40 border-sky-200'} flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                                            <div class="p-4 rounded-2xl border ${cardStyle} flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                                                 <div class="space-y-1.5">
                                                     <div class="flex flex-wrap items-center gap-2">
-                                                        <span class="px-2.5 py-0.5 rounded-lg bg-sky-600 text-white text-[10px] font-extrabold">📅 ${formatIndoDate(sub.date)}</span>
-                                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${isReviewed ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
-                                                            ${isReviewed ? 'Sudah Dikoreksi' : 'Menunggu Koreksi'}
+                                                        <span class="px-2.5 py-0.5 rounded-lg ${isRejected ? 'bg-rose-600' : 'bg-sky-600'} text-white text-[10px] font-extrabold">📅 ${formatIndoDate(sub.date)}</span>
+                                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${badgeStyle}">
+                                                            ${badgeLabel}
                                                         </span>
                                                         <span class="text-sm font-extrabold text-slate-900">${st.name || 'Mahasiswa'}</span>
                                                         <span class="text-xs text-slate-500">(${st.nim || '-'})</span>
@@ -1894,6 +1911,7 @@
                                                     </div>
                                                     <div class="text-xs text-slate-800"><strong>Topik / Bab:</strong> ${sub.topic}</div>
                                                     ${sub.notes ? `<div class="text-[11px] text-slate-600">Catatan Mhs: ${sub.notes}</div>` : ''}
+                                                    ${isRejected ? `<div class="text-[11px] text-rose-700 font-semibold">Alasan Penolakan: ${sub.rejectReason || 'Tautan tidak dapat diakses / tidak sesuai ketentuan.'}</div>` : ''}
                                                     <div class="flex flex-wrap items-center gap-2 pt-1">
                                                         ${sub.fileLink ? `
                                                             <a href="${sub.fileLink}" target="_blank" rel="noopener noreferrer"
@@ -1910,11 +1928,24 @@
                                                     </div>
                                                 </div>
 
-                                                <div class="flex items-center gap-2 shrink-0">
-                                                    <button onclick="openOnlineReviewModal('${sub.id}')"
-                                                        class="px-4 py-2.5 rounded-xl ${isReviewed ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-gradient-to-r from-primary-600 to-sky-600 hover:from-primary-700 hover:to-sky-700'} text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
-                                                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                                                        <span>${isReviewed ? 'Edit Koreksi & File Perbaikan' : 'Koreksi (AI) & Kirim Revisi'}</span>
+                                                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                                    ${!isRejected ? `
+                                                        <button onclick="openOnlineReviewModal('${sub.id}')"
+                                                            class="px-4 py-2.5 rounded-xl ${isReviewed ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-gradient-to-r from-primary-600 to-sky-600 hover:from-primary-700 hover:to-sky-700'} text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                                                            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                                                            <span>${isReviewed ? 'Edit Koreksi & File Perbaikan' : 'Koreksi (AI) & Kirim Revisi'}</span>
+                                                        </button>
+                                                        <button onclick="rejectOnlineSubmission('${sub.id}')"
+                                                            class="px-3.5 py-2.5 rounded-xl bg-white hover:bg-amber-50 border border-amber-300 text-amber-700 text-xs font-bold transition flex items-center gap-1.5">
+                                                            <i data-lucide="x-circle" class="w-3.5 h-3.5"></i>
+                                                            <span>Reject</span>
+                                                        </button>
+                                                    ` : ''}
+                                                    <button onclick="deleteOnlineSubmission('${sub.id}')"
+                                                        class="px-3.5 py-2.5 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-rose-600 text-xs font-bold transition flex items-center gap-1.5"
+                                                        title="Hapus permanen data kiriman online ini">
+                                                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                                        <span>Hapus</span>
                                                     </button>
                                                 </div>
                                             </div>
@@ -2523,6 +2554,63 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
             );
         }
 
+        function rejectOnlineSubmission(subId) {
+            const sub = appState.onlineSubmissions.find(o => o.id === subId);
+            if (!sub) return;
+            const st = appState.students.find(s => s.id === sub.studentId) || {};
+
+            Swal.fire({
+                title: 'Tolak Pengajuan Bimbingan Online?',
+                html: `<p class="text-xs text-slate-600">Pengajuan dari <strong>${st.name || 'Mahasiswa'}</strong> pada tanggal <strong>${formatIndoDate(sub.date)}</strong> akan ditolak, kuota online pada tanggal tersebut otomatis dikembalikan, dan mahasiswa dapat langsung mengajukan ulang.</p>`,
+                input: 'text',
+                inputLabel: 'Alasan Penolakan (wajib / akan tampil di akun mahasiswa)',
+                inputPlaceholder: 'Contoh: Tautan Google Docs masih terkunci / akses belum dibuka',
+                showCancelButton: true,
+                confirmButtonColor: '#d97706',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: 'Reject & Kembalikan Kuota',
+                cancelButtonText: 'Batal',
+                inputValidator: (value) => {
+                    if (!value || !value.trim()) {
+                        return 'Harap tuliskan alasan penolakan agar mahasiswa mengetahui bagian yang perlu diperbaiki.';
+                    }
+                }
+            }).then(res => {
+                if (res.isConfirmed) {
+                    sub.status = 'rejected';
+                    sub.rejectReason = res.value.trim();
+                    sub.rejectedAt = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+                    saveState();
+                    renderApp();
+                    Swal.fire('Pengajuan Ditolak', 'Pengajuan bimbingan online telah ditolak dan kuota harian otomatis dikembalikan.', 'info');
+                }
+            });
+        }
+
+        function deleteOnlineSubmission(subId) {
+            const sub = appState.onlineSubmissions.find(o => o.id === subId);
+            if (!sub) return;
+            const st = appState.students.find(s => s.id === sub.studentId) || {};
+
+            Swal.fire({
+                title: 'Hapus Data Bimbingan Online?',
+                html: `<p class="text-xs text-slate-600">Data kiriman topik <strong>"${sub.topic}"</strong> milik <strong>${st.name || 'Mahasiswa'}</strong> (${formatIndoDate(sub.date)}) akan dihapus secara permanen dari sistem & Cloud.</p>`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#e11d48',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: 'Ya, Hapus Permanen',
+                cancelButtonText: 'Batal'
+            }).then(res => {
+                if (res.isConfirmed) {
+                    appState.onlineSubmissions = appState.onlineSubmissions.filter(o => o.id !== subId);
+                    saveState();
+                    renderApp();
+                    Swal.fire('Terhapus', 'Data bimbingan online berhasil dihapus permanen.', 'success');
+                }
+            });
+        }
+
         // =========================================================
         // DOSEN VIEWS: AGENDA HARIAN (ONLINE + OFFLINE), VERIFIKASI, JANJIAN, KUOTA, MHS, LAPORAN
         // =========================================================
@@ -2623,10 +2711,18 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
                                         </div>
                                         <div class="flex flex-wrap items-center gap-1.5">${renderStudentRoleBadge(st, true)}</div>
                                         <div class="text-xs text-slate-700"><strong>Topik:</strong> ${sub.topic}</div>
-                                        <div class="flex justify-end">
+                                        <div class="flex flex-wrap justify-end gap-1.5">
                                             <button onclick="openOnlineReviewModal('${sub.id}')" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold transition flex items-center gap-1">
                                                 <i data-lucide="sparkles" class="w-3 h-3"></i>
                                                 <span>${isRev ? 'Edit Koreksi' : 'Koreksi (AI) & Kirim Revisi'}</span>
+                                            </button>
+                                            <button onclick="rejectOnlineSubmission('${sub.id}')" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-amber-50 border border-amber-300 text-amber-700 text-[11px] font-bold transition flex items-center gap-1">
+                                                <i data-lucide="x-circle" class="w-3 h-3"></i>
+                                                <span>Reject</span>
+                                            </button>
+                                            <button onclick="deleteOnlineSubmission('${sub.id}')" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-rose-600 text-[11px] font-bold transition flex items-center gap-1">
+                                                <i data-lucide="trash-2" class="w-3 h-3"></i>
+                                                <span>Hapus</span>
                                             </button>
                                         </div>
                                     </div>
@@ -3232,7 +3328,7 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     ${activeStudents.map(st => {
                                         const offCount = appState.appointments.filter(a => a.studentId === st.id && (a.status === 'approved' || a.status === 'completed')).length;
-                                        const onCount = appState.onlineSubmissions.filter(o => o.studentId === st.id).length;
+                                        const onCount = appState.onlineSubmissions.filter(o => o.studentId === st.id && o.status !== 'rejected').length;
                                         const cd = getStudentCooldownInfo(st.id);
                                         return `
                                             <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/60 flex flex-col justify-between gap-3">
@@ -3342,7 +3438,7 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
         function viewDosenLaporan() {
             const activeStudents = appState.students.filter(s => s.status === 'active');
             const totalOffline = appState.appointments.filter(a => a.status === 'approved' || a.status === 'completed').length;
-            const totalOnline = appState.onlineSubmissions.length;
+            const totalOnline = appState.onlineSubmissions.filter(o => o.status !== 'rejected').length;
 
             return `
                 <div class="space-y-5 fade-in">
@@ -3397,7 +3493,7 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
                                     <tr><td colspan="6" class="py-6 text-center text-slate-400">Belum ada data mahasiswa aktif.</td></tr>
                                 ` : activeStudents.map(st => {
                                     const offCount = appState.appointments.filter(a => a.studentId === st.id && (a.status === 'approved' || a.status === 'completed')).length;
-                                    const onCount = appState.onlineSubmissions.filter(o => o.studentId === st.id).length;
+                                    const onCount = appState.onlineSubmissions.filter(o => o.studentId === st.id && o.status !== 'rejected').length;
                                     return `
                                         <tr>
                                             <td class="py-2.5 px-3 font-bold">${st.nim}</td>
@@ -3466,7 +3562,7 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
             let csv = 'NIM,Nama Mahasiswa,Program Studi,Judul Skripsi,Tahap Progress,Bimbingan Offline,Bimbingan Online,Total Pertemuan\n';
             activeStudents.forEach(st => {
                 const offCount = appState.appointments.filter(a => a.studentId === st.id && (a.status === 'approved' || a.status === 'completed')).length;
-                const onCount = appState.onlineSubmissions.filter(o => o.studentId === st.id).length;
+                const onCount = appState.onlineSubmissions.filter(o => o.studentId === st.id && o.status !== 'rejected').length;
                 csv += `"${st.nim}","${st.name}","${st.prodi}","${st.title.replace(/"/g, '""')}","${st.stage || 'Pengajuan Judul'}",${offCount},${onCount},${offCount + onCount}\n`;
             });
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -3684,15 +3780,31 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
                             <div class="space-y-4">
                                 ${mySubs.map(sub => {
                                     const isRev = sub.status === 'reviewed';
+                                    const isRej = sub.status === 'rejected';
                                     const nextAllowed = isRev && sub.review && sub.review.reviewedDateStr
                                         ? addDaysToDateStr(sub.review.reviewedDateStr, sub.review.cooldownDays || 3)
                                         : '';
+                                    const cardCls = isRej
+                                        ? 'border-rose-200 bg-rose-50/40'
+                                        : isRev
+                                            ? 'border-emerald-200 bg-emerald-50/30'
+                                            : 'border-slate-200 bg-slate-50/60';
+                                    const badgeCls = isRej
+                                        ? 'bg-rose-600 text-white'
+                                        : isRev
+                                            ? 'bg-emerald-600 text-white'
+                                            : 'bg-amber-100 text-amber-800';
+                                    const badgeTxt = isRej
+                                        ? 'Ditolak Dosen'
+                                        : isRev
+                                            ? 'Sudah Dikoreksi Dosen'
+                                            : 'Menunggu Koreksi Dosen';
                                     return `
-                                        <div class="p-5 rounded-2xl border ${isRev ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200 bg-slate-50/60'} space-y-3">
+                                        <div class="p-5 rounded-2xl border ${cardCls} space-y-3">
                                             <div class="flex flex-wrap items-center justify-between gap-2">
                                                 <div>
                                                     <div class="flex flex-wrap items-center gap-2">
-                                                        <span class="px-2 py-0.5 rounded bg-sky-600 text-white text-[10px] font-extrabold">📅 ${formatIndoDate(sub.date)}</span>
+                                                        <span class="px-2 py-0.5 rounded ${isRej ? 'bg-rose-600' : 'bg-sky-600'} text-white text-[10px] font-extrabold">📅 ${formatIndoDate(sub.date)}</span>
                                                         <span class="text-sm font-extrabold text-slate-900">${sub.topic}</span>
                                                     </div>
                                                     <div class="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-2">
@@ -3700,10 +3812,21 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
                                                         ${sub.fileLink ? `<a href="${sub.fileLink}" target="_blank" rel="noopener noreferrer" class="text-sky-700 font-bold hover:underline inline-flex items-center gap-1"><i data-lucide="external-link" class="w-3 h-3"></i> Buka ${getLinkProviderLabel(sub.fileLink)} Saya</a>` : ''}
                                                     </div>
                                                 </div>
-                                                <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold ${isRev ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-800'}">
-                                                    ${isRev ? 'Sudah Dikoreksi Dosen' : 'Menunggu Koreksi Dosen'}
+                                                <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold ${badgeCls}">
+                                                    ${badgeTxt}
                                                 </span>
                                             </div>
+
+                                            ${isRej ? `
+                                                <div class="p-3.5 rounded-2xl bg-white border border-rose-200 text-xs text-rose-800 space-y-1">
+                                                    <div class="font-extrabold flex items-center gap-1.5 text-rose-700">
+                                                        <i data-lucide="alert-circle" class="w-4 h-4"></i>
+                                                        <span>Alasan Penolakan dari Dosen:</span>
+                                                    </div>
+                                                    <p class="text-slate-700">${sub.rejectReason || 'Tautan tidak dapat diakses atau berkas belum sesuai.'}</p>
+                                                    <p class="text-[11px] text-slate-500 pt-0.5">Silakan perbaiki tautan/naskah Anda lalu kirim ulang melalui formulir di atas.</p>
+                                                </div>
+                                            ` : ''}
 
                                             ${isRev && sub.review ? `
                                                 <div class="p-4 rounded-2xl bg-white border border-emerald-200 space-y-2.5 text-xs">

@@ -17,10 +17,6 @@
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <!-- JSZip (for extracting text from .docx files for AI Review) -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-    <!-- PDF.js (for extracting text from .pdf files for AI Review) -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 
     <!-- Firebase SDK (Cloud Firestore Sync: bimbinganku-unesa) -->
     <script type="module">
@@ -52,9 +48,6 @@
     </script>
 
     <script>
-        if (window.pdfjsLib) {
-            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-        }
         tailwind.config = {
             theme: {
                 extend: {
@@ -572,9 +565,16 @@
 
                         <!-- Extracted Text Preview / Manual Paste for AI -->
                         <div>
-                            <div class="flex items-center justify-between mb-1">
-                                <label class="text-[11px] font-bold text-slate-700">Teks Naskah / Abstrak Proposal (Terbaca Otomatis / Tempel Teks):</label>
-                                <span id="ai-text-char-count" class="text-[10px] text-slate-400">0 karakter</span>
+                            <div class="flex items-center justify-between gap-2 mb-1">
+                                <label class="text-[11px] font-bold text-slate-700">Isi Naskah dari Google Docs / Drive:</label>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" id="btn-refetch-link-text" onclick="refetchCurrentModalLinkText()"
+                                        class="px-2 py-0.5 rounded bg-sky-100 hover:bg-sky-200 text-sky-800 text-[10px] font-bold transition inline-flex items-center gap-1">
+                                        <i data-lucide="refresh-cw" class="w-2.5 h-2.5"></i>
+                                        <span>Tarik Teks Link</span>
+                                    </button>
+                                    <span id="ai-text-char-count" class="text-[10px] text-slate-400">0 karakter</span>
+                                </div>
                             </div>
                             <textarea id="on-extracted-text" rows="4" oninput="updateAiCharCount()"
                                 placeholder="Isi file proposal (.pdf / .docx / .txt) akan muncul otomatis di sini, atau Anda dapat menempelkan bagian proposal yang ingin dikoreksi AI..."
@@ -632,14 +632,15 @@
                             </div>
                         </div>
 
-                        <!-- Upload / Attach File Perbaikan Dosen -->
-                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                            <label class="block text-xs font-bold text-slate-800">Kirim File Perbaikan / Coretan Revisi (Opsional)</label>
-                            <input type="file" id="on-dosen-file" accept=".pdf,.doc,.docx,.txt"
-                                class="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-primary-100 file:text-primary-700 hover:file:bg-primary-200">
-                            <div id="on-existing-dosen-file" class="text-[11px] text-emerald-700 font-semibold hidden"></div>
-                            <input type="url" id="on-dosen-link" placeholder="Atau tempel tautan Google Docs / Drive hasil koreksi..."
-                                class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500">
+                        <!-- Tautan Google Docs / Google Drive Hasil Koreksi Dosen -->
+                        <div class="p-3.5 rounded-2xl bg-sky-50/60 border border-sky-200 space-y-2">
+                            <label class="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                <i data-lucide="link" class="w-3.5 h-3.5 text-sky-600"></i>
+                                <span>Tautan Google Docs / Google Drive Hasil Koreksi (Opsional)</span>
+                            </label>
+                            <input type="url" id="on-dosen-link" placeholder="https://docs.google.com/document/d/... atau https://drive.google.com/..."
+                                class="w-full px-3 py-2 text-xs bg-white border border-sky-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500">
+                            <p class="text-[10px] text-slate-500">Tempel tautan Google Docs/Drive berisi coretan atau komentar perbaikan (atau langsung berikan komentar di Google Docs mahasiswa).</p>
                         </div>
 
                         <div>
@@ -982,7 +983,20 @@
                     slots: Array.isArray(q.slots) ? q.slots : []
                 })),
                 appointments: Array.isArray(parsed.appointments) ? parsed.appointments : [],
-                onlineSubmissions: Array.isArray(parsed.onlineSubmissions) ? parsed.onlineSubmissions : []
+                onlineSubmissions: Array.isArray(parsed.onlineSubmissions)
+                    ? parsed.onlineSubmissions.map(o => {
+                        const cleanSub = { ...o };
+                        delete cleanSub.fileDataUrl;
+                        if (cleanSub.extractedText && cleanSub.extractedText.length > 25000) {
+                            cleanSub.extractedText = cleanSub.extractedText.slice(0, 25000);
+                        }
+                        if (cleanSub.review) {
+                            cleanSub.review = { ...cleanSub.review };
+                            delete cleanSub.review.dosenFileDataUrl;
+                        }
+                        return cleanSub;
+                    })
+                    : []
             };
         }
 
@@ -1034,7 +1048,7 @@
                 if (serialized.length > 950000) {
                     Swal.fire(
                         'Ukuran Data Mendekati Batas Cloud',
-                        'Total lampiran file melebihi batas 1MB dokumen Firestore. Gunakan file lampiran lebih kecil (< 600KB) atau gunakan tautan Google Drive.',
+                        'Total teks tersimpan mendekati batas 1MB dokumen Firestore. Pastikan dokumen dikirim melalui tautan Google Docs / Google Drive.',
                         'warning'
                     );
                     updateCloudStatusBadge('error', 'Data Terlalu Besar');
@@ -1225,82 +1239,82 @@
         }
 
         // =========================================================
-        // FILE READING & TEXT EXTRACTION HELPERS (PDF, DOCX, TXT)
+        // GOOGLE DOCS & GOOGLE DRIVE LINK TEXT EXTRACTOR
         // =========================================================
-        function readFileAsDataURL(file) {
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve(reader.result);
-                reader.onerror = reject;
-                reader.readAsDataURL(file);
-            });
-        }
-async function fetchTextFromGoogleLink(url) {
-    if (!url) return '';
-    try {
-        // 1. Jika link Google Docs -> ambil langsung format TXT
-        const docMatch = url.match(/docs\.google\.com\/document\/d\/([a-zA-Z0-9_-]+)/);
-        if (docMatch && docMatch[1]) {
-            const exportUrl = `https://docs.google.com/document/d/${docMatch[1]}/export?format=txt`;
-            const res = await fetch(exportUrl);
-            if (res.ok) {
-                const txt = await res.text();
-                if (txt && txt.trim().length > 30 && !txt.includes('<!DOCTYPE html>')) {
-                    return txt.trim();
-                }
-            }
-        }
-        // 2. Fallback untuk link Google Drive / halaman web publik
-        const proxyRes = await fetch(`https://r.jina.ai/${url}`);
-        if (proxyRes.ok) {
-            const proxyTxt = await proxyRes.text();
-            if (proxyTxt && proxyTxt.trim().length > 30) {
-                return proxyTxt.trim();
-            }
-        }
-    } catch (err) {
-        console.warn('Gagal menarik teks dari link:', err);
-    }
-    return '';
-}
-        
-        async function extractTextFromFile(file) {
-            if (!file) return '';
-            const name = file.name.toLowerCase();
+        function isValidCloudDocUrl(url) {
+            if (!url) return false;
             try {
-                if (name.endsWith('.txt') || name.endsWith('.md')) {
-                    return await file.text();
+                const u = new URL(url);
+                return u.protocol === 'http:' || u.protocol === 'https:';
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function getLinkProviderLabel(url) {
+            if (!url) return 'Tautan Dokumen';
+            if (url.includes('docs.google.com/document')) return 'Google Docs';
+            if (url.includes('docs.google.com/spreadsheets')) return 'Google Sheets';
+            if (url.includes('docs.google.com/presentation')) return 'Google Slides';
+            if (url.includes('drive.google.com')) return 'Google Drive';
+            return 'Tautan Cloud';
+        }
+
+        async function fetchTextFromGoogleLink(url) {
+            if (!url) return '';
+            const cleanCandidate = (txt) => {
+                if (!txt) return '';
+                const trimmed = txt.trim();
+                if (trimmed.length < 40) return '';
+                if (trimmed.startsWith('<!DOCTYPE html>') || trimmed.includes('<html')) return '';
+                if (/Sign in - Google Accounts|You need access|Request access|Minta akses/i.test(trimmed.slice(0, 500))) return '';
+                return trimmed.slice(0, 22000);
+            };
+
+            try {
+                // 1. Direct export TXT for Google Docs
+                const docMatch = url.match(/docs\.google\.com\/document\/d\/([a-zA-Z0-9_-]+)/);
+                if (docMatch && docMatch[1]) {
+                    const exportUrl = `https://docs.google.com/document/d/${docMatch[1]}/export?format=txt`;
+                    try {
+                        const res = await fetch(exportUrl);
+                        if (res.ok) {
+                            const cleaned = cleanCandidate(await res.text());
+                            if (cleaned) return cleaned;
+                        }
+                    } catch (e) {}
+
+                    // Fallback via Jina reader on export TXT
+                    try {
+                        const jinaExport = await fetch(`https://r.jina.ai/${exportUrl}`);
+                        if (jinaExport.ok) {
+                            const cleaned = cleanCandidate(await jinaExport.text());
+                            if (cleaned) return cleaned;
+                        }
+                    } catch (e) {}
                 }
-                if (name.endsWith('.docx') && window.JSZip) {
-                    const arrayBuffer = await file.arrayBuffer();
-                    const zip = await JSZip.loadAsync(arrayBuffer);
-                    const xmlFile = zip.file('word/document.xml');
-                    if (xmlFile) {
-                        const xmlText = await xmlFile.async('string');
-                        const parser = new DOMParser();
-                        const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
-                        const paragraphs = Array.from(xmlDoc.getElementsByTagName('w:p'));
-                        return paragraphs
-                            .map(p => Array.from(p.getElementsByTagName('w:t')).map(t => t.textContent).join(''))
-                            .filter(Boolean)
-                            .join('\n');
-                    }
+
+                // 2. Google Drive file viewer/reader extraction
+                const driveFileMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+                if (driveFileMatch && driveFileMatch[1]) {
+                    const viewUrl = `https://drive.google.com/file/d/${driveFileMatch[1]}/view`;
+                    try {
+                        const jinaDrive = await fetch(`https://r.jina.ai/${viewUrl}`);
+                        if (jinaDrive.ok) {
+                            const cleaned = cleanCandidate(await jinaDrive.text());
+                            if (cleaned) return cleaned;
+                        }
+                    } catch (e) {}
                 }
-                if (name.endsWith('.pdf') && window.pdfjsLib) {
-                    const arrayBuffer = await file.arrayBuffer();
-                    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-                    let fullText = '';
-                    const maxPages = Math.min(pdf.numPages, 15);
-                    for (let i = 1; i <= maxPages; i++) {
-                        const page = await pdf.getPage(i);
-                        const content = await page.getTextContent();
-                        const strings = content.items.map(item => item.str);
-                        fullText += strings.join(' ') + '\n\n';
-                    }
-                    return fullText.trim();
+
+                // 3. General Jina reader fallback for public Google Docs / Drive / web links
+                const proxyRes = await fetch(`https://r.jina.ai/${url}`);
+                if (proxyRes.ok) {
+                    const cleaned = cleanCandidate(await proxyRes.text());
+                    if (cleaned) return cleaned;
                 }
             } catch (err) {
-                console.warn('Text extraction error:', err);
+                console.warn('Gagal menarik teks dari link Google Docs/Drive:', err);
             }
             return '';
         }
@@ -1829,7 +1843,7 @@ async function fetchTextFromGoogleLink(url) {
                                     <span>Jalur Bimbingan Online (Kuota 4 Mhs/Hari • Tanpa Janji Temu)</span>
                                 </div>
                                 <h2 class="text-xl font-extrabold text-slate-900 mt-0.5">Koreksi File Proposal & Skripsi Online (${waitingCount} Baru)</h2>
-                                <p class="text-xs text-slate-500 mt-0.5">Mahasiswa memilih tanggal bimbingan online dan mengirimkan file. Setelah Anda kirimkan file perbaikan, mahasiswa baru bisa bimbingan lagi 2–3 hari kemudian.</p>
+                                <p class="text-xs text-slate-500 mt-0.5">Mahasiswa memilih tanggal bimbingan online dan mengirimkan tautan Google Docs / Google Drive. Setelah Anda kirimkan hasil koreksi, mahasiswa baru bisa bimbingan lagi 2–3 hari kemudian.</p>
                             </div>
                             <div class="flex flex-wrap items-center gap-1.5 shrink-0">
                                 <select onchange="roleFilterGlobal = this.value; renderWorkspace();"
@@ -1881,20 +1895,13 @@ async function fetchTextFromGoogleLink(url) {
                                                     <div class="text-xs text-slate-800"><strong>Topik / Bab:</strong> ${sub.topic}</div>
                                                     ${sub.notes ? `<div class="text-[11px] text-slate-600">Catatan Mhs: ${sub.notes}</div>` : ''}
                                                     <div class="flex flex-wrap items-center gap-2 pt-1">
-                                                        ${sub.fileDataUrl ? `
-                                                            <a href="${sub.fileDataUrl}" download="${sub.fileName || 'naskah_mahasiswa'}"
-                                                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-50">
-                                                                <i data-lucide="file-down" class="w-3.5 h-3.5 text-sky-600"></i>
-                                                                <span>Unduh File Mhs (${sub.fileName})</span>
-                                                            </a>
-                                                        ` : ''}
                                                         ${sub.fileLink ? `
-                                                            <a href="${sub.fileLink}" target="_blank"
-                                                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-primary-600 hover:underline">
+                                                            <a href="${sub.fileLink}" target="_blank" rel="noopener noreferrer"
+                                                                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white border border-sky-200 text-[11px] font-bold text-sky-700 hover:bg-sky-50 transition shadow-2xs">
                                                                 <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                                                                <span>Buka Tautan Naskah</span>
+                                                                <span>Buka ${getLinkProviderLabel(sub.fileLink)} Mahasiswa</span>
                                                             </a>
-                                                        ` : ''}
+                                                        ` : `<span class="text-[11px] text-slate-400 italic">Tidak ada tautan dokumen</span>`}
                                                         ${isReviewed && sub.review ? `
                                                             <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-[11px] font-bold">
                                                                 <i data-lucide="hourglass" class="w-3 h-3"></i> Jeda ${sub.review.cooldownDays || 3} Hari (Aktif lagi: ${formatIndoDate(addDaysToDateStr(sub.review.reviewedDateStr, sub.review.cooldownDays || 3))})
@@ -1938,29 +1945,30 @@ async function fetchTextFromGoogleLink(url) {
 
             const actionsEl = document.getElementById('on-file-actions');
             let linksHtml = '';
-            if (sub.fileDataUrl) {
-                linksHtml += `<a href="${sub.fileDataUrl}" download="${sub.fileName}" class="px-3 py-1.5 rounded-lg bg-white border border-sky-200 text-sky-800 font-bold text-[11px] inline-flex items-center gap-1.5 hover:bg-sky-100"><i data-lucide="download" class="w-3.5 h-3.5"></i> Unduh ${sub.fileName}</a>`;
-            }
             if (sub.fileLink) {
-                linksHtml += `<a href="${sub.fileLink}" target="_blank" class="px-3 py-1.5 rounded-lg bg-white border border-indigo-200 text-indigo-700 font-bold text-[11px] inline-flex items-center gap-1.5 hover:bg-indigo-50"><i data-lucide="external-link" class="w-3.5 h-3.5"></i> Buka Link Dokumen</a>`;
+                linksHtml += `<a href="${sub.fileLink}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-lg bg-sky-600 text-white font-bold text-[11px] inline-flex items-center gap-1.5 hover:bg-sky-700 shadow-2xs"><i data-lucide="external-link" class="w-3.5 h-3.5"></i> Buka ${getLinkProviderLabel(sub.fileLink)} Mahasiswa</a>`;
             }
-            actionsEl.innerHTML = linksHtml || '<span class="text-[11px] text-slate-400 italic">Tidak ada lampiran file.</span>';
+            actionsEl.innerHTML = linksHtml || '<span class="text-[11px] text-slate-400 italic">Tidak ada tautan dokumen.</span>';
 
-            const initialText = sub.extractedText || `Judul Skripsi: ${st.title || '-'}\nTopik Konsultasi: ${sub.topic}\nCatatan Mahasiswa: ${sub.notes || '-'}`;
-            document.getElementById('on-extracted-text').value = initialText;
+            const fallbackMeta = `Judul Skripsi: ${st.title || '-'}\nTopik Konsultasi: ${sub.topic}\nCatatan Mahasiswa: ${sub.notes || '-'}`;
+            const hasSubstantialText = sub.extractedText && sub.extractedText.trim().length > 200 && sub.extractedText.trim() !== (sub.notes || '').trim();
+            document.getElementById('on-extracted-text').value = hasSubstantialText ? sub.extractedText : fallbackMeta;
             updateAiCharCount();
-            if (sub.fileLink && (!sub.extractedText || sub.extractedText.length < 150)) {
-    document.getElementById('on-extracted-text').value = 'Sedang mengambil isi dokumen dari tautan Google Docs/Drive...';
-    fetchTextFromGoogleLink(sub.fileLink).then(linkTxt => {
-        if (linkTxt) {
-            sub.extractedText = linkTxt;
-            document.getElementById('on-extracted-text').value = linkTxt;
-            updateAiCharCount();
-        } else {
-            document.getElementById('on-extracted-text').value = initialText + '\n\n[Catatan: Pastikan akses link Google Docs/Drive sudah diatur ke "Siapa saja yang memiliki link" agar isi dokumen dapat dibaca otomatis.]';
-        }
-    });
-}
+
+            if (sub.fileLink && !hasSubstantialText) {
+                document.getElementById('on-extracted-text').value = 'Sedang mengambil isi dokumen dari tautan Google Docs/Drive...';
+                fetchTextFromGoogleLink(sub.fileLink).then(linkTxt => {
+                    if (linkTxt) {
+                        sub.extractedText = linkTxt;
+                        saveState();
+                        document.getElementById('on-extracted-text').value = linkTxt;
+                        updateAiCharCount();
+                    } else {
+                        document.getElementById('on-extracted-text').value = fallbackMeta + '\n\n[Catatan: Teks otomatis dari tautan Google Docs/Drive belum dapat ditarik (kemungkinan akses masih dibatasi atau format PDF scan). Silakan buka tautan di atas dan tempel teks naskah di kotak ini jika ingin dianalisis AI.]';
+                        updateAiCharCount();
+                    }
+                });
+            }
 
             document.getElementById('ai-result-container').classList.add('hidden');
             const badgesEl = document.getElementById('ai-integrity-badges');
@@ -1971,27 +1979,18 @@ async function fetchTextFromGoogleLink(url) {
             document.getElementById('input-gemini-key').value = savedKey;
             document.getElementById('api-key-status-label').textContent = savedKey ? 'Gemini API Aktif ✓' : 'Atur Gemini API';
 
-            const existingFileEl = document.getElementById('on-existing-dosen-file');
-            document.getElementById('on-dosen-file').value = '';
             if (sub.review) {
                 document.getElementById('on-stage').value = sub.review.stage;
                 document.getElementById('on-cooldown').value = String(sub.review.cooldownDays || 3);
                 document.getElementById('on-notes').value = sub.review.notes;
                 document.getElementById('on-actions').value = (sub.review.actions || []).map(x => x.text).join('\n');
                 document.getElementById('on-dosen-link').value = sub.review.dosenLink || '';
-                if (sub.review.dosenFileName) {
-                    existingFileEl.textContent = `File perbaikan tersimpan saat ini: ${sub.review.dosenFileName}`;
-                    existingFileEl.classList.remove('hidden');
-                } else {
-                    existingFileEl.classList.add('hidden');
-                }
             } else {
                 document.getElementById('on-stage').value = st.stage || 'Revisi Judul & Proposal';
                 document.getElementById('on-cooldown').value = '3';
                 document.getElementById('on-notes').value = '';
                 document.getElementById('on-actions').value = '';
                 document.getElementById('on-dosen-link').value = '';
-                existingFileEl.classList.add('hidden');
             }
 
             document.getElementById('modal-online-review').classList.remove('hidden');
@@ -2019,6 +2018,35 @@ async function fetchTextFromGoogleLink(url) {
         function updateAiCharCount() {
             const len = (document.getElementById('on-extracted-text').value || '').length;
             document.getElementById('ai-text-char-count').textContent = `${len.toLocaleString('id-ID')} karakter`;
+        }
+
+        async function refetchCurrentModalLinkText() {
+            const subId = document.getElementById('on-sub-id').value;
+            const sub = appState.onlineSubmissions.find(o => o.id === subId);
+            if (!sub || !sub.fileLink) {
+                Swal.fire('Tidak Ada Tautan', 'Pengajuan ini tidak memiliki tautan Google Docs / Drive.', 'info');
+                return;
+            }
+            const btn = document.getElementById('btn-refetch-link-text');
+            const orig = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<i data-lucide="loader-2" class="w-2.5 h-2.5 animate-spin"></i><span>Menarik...</span>`;
+            lucide.createIcons();
+
+            const linkTxt = await fetchTextFromGoogleLink(sub.fileLink);
+            btn.disabled = false;
+            btn.innerHTML = orig;
+            lucide.createIcons();
+
+            if (linkTxt) {
+                sub.extractedText = linkTxt;
+                saveState();
+                document.getElementById('on-extracted-text').value = linkTxt;
+                updateAiCharCount();
+                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: `Berhasil menarik ${linkTxt.length.toLocaleString('id-ID')} karakter!`, showConfirmButton: false, timer: 2000 });
+            } else {
+                Swal.fire('Gagal Menarik Teks Otomatis', 'Pastikan izin berbagi tautan Google Docs/Drive sudah diatur ke "Siapa saja yang memiliki link" (Anyone with the link) dan file berbentuk Google Docs / teks.', 'warning');
+            }
         }
 
         function computePlagiarismAndAiMetrics(textToAnalyze, currentSubId) {
@@ -2453,23 +2481,14 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
             const notes = document.getElementById('on-notes').value.trim();
             const actionsRaw = document.getElementById('on-actions').value;
             const dosenLink = document.getElementById('on-dosen-link').value.trim();
-            const fileInput = document.getElementById('on-dosen-file');
+
+            if (dosenLink && !isValidCloudDocUrl(dosenLink)) {
+                Swal.fire('Tautan Tidak Valid', 'Masukkan URL lengkap yang diawali dengan https://...', 'warning');
+                return;
+            }
 
             const sub = appState.onlineSubmissions.find(o => o.id === subId);
             if (!sub) return;
-
-            let dosenFileName = sub.review ? sub.review.dosenFileName : '';
-            let dosenFileDataUrl = sub.review ? sub.review.dosenFileDataUrl : '';
-
-            if (fileInput.files && fileInput.files[0]) {
-                const f = fileInput.files[0];
-                if (f.size > 600 * 1024) {
-                    Swal.fire('Ukuran File Terlalu Besar', 'Maksimal ukuran file unggahan langsung agar tersimpan di Cloud gratis adalah 600KB. Untuk file lebih besar, unggah ke Google Drive lalu tempel tautannya.', 'warning');
-                    return;
-                }
-                dosenFileName = f.name;
-                dosenFileDataUrl = await readFileAsDataURL(f);
-            }
 
             const actions = actionsRaw
                 .split('\n')
@@ -2486,8 +2505,6 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
                 cooldownDays,
                 notes,
                 actions,
-                dosenFileName,
-                dosenFileDataUrl,
                 dosenLink,
                 reviewedDateStr,
                 reviewedAt: new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -3593,7 +3610,7 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
                         <div class="space-y-1">
                             <span class="px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-extrabold">JALUR BIMBINGAN ONLINE (KUOTA 4 MHS/HARI • TANPA JAM TATAP MUKA)</span>
                             <h2 class="text-xl font-extrabold text-slate-900">Bimbingan Online — ${currentUser.name}</h2>
-                            <p class="text-xs text-slate-600">Pilih hari yang tersedia (kuota maksimal 4 mahasiswa online/hari) dan unggah file proposal/skripsi Anda.</p>
+                            <p class="text-xs text-slate-600">Pilih hari yang tersedia (kuota maksimal 4 mahasiswa online/hari) dan kirim tautan Google Docs / Google Drive proposal atau skripsi Anda.</p>
                             <div class="pt-1 flex flex-wrap items-center gap-1.5">${renderStudentRoleBadge(currentUser, true)}</div>
                         </div>
                         <div class="px-4 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-100 text-center shrink-0">
@@ -3604,10 +3621,18 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
 
                     ${renderCooldownBanner(cd)}
 
-                    <!-- Upload Form -->
+                    <!-- Submit Google Docs / Google Drive Link Form -->
                     <div class="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-2xs ${cd.blocked ? 'opacity-65 pointer-events-none select-none' : ''}">
-                        <h3 class="text-base font-extrabold text-slate-900">Pilih Hari & Kirim File Bimbingan Online</h3>
-                        <p class="text-xs text-slate-500 mt-0.5 mb-5">Untuk bimbingan online Anda hanya memilih <strong>hari/tanggal</strong> (tanpa jam janji temu) dan melampirkan file digital.</p>
+                        <h3 class="text-base font-extrabold text-slate-900">Pilih Hari & Kirim Tautan Google Docs / Google Drive</h3>
+                        <p class="text-xs text-slate-500 mt-0.5 mb-4">Untuk bimbingan online Anda cukup memilih <strong>hari/tanggal</strong> (tanpa jam janji temu) dan menempelkan tautan <strong>Google Docs</strong> atau <strong>Google Drive</strong> naskah proposal/skripsi tanpa batasan ukuran file.</p>
+
+                        <div class="mb-4 p-3.5 rounded-2xl bg-sky-50 border border-sky-200/80 text-xs text-sky-900 flex items-start gap-2.5">
+                            <i data-lucide="info" class="w-4 h-4 text-sky-600 shrink-0 mt-0.5"></i>
+                            <div class="space-y-0.5 leading-relaxed">
+                                <div class="font-extrabold">Petunjuk Akses Tautan (Wajib):</div>
+                                <div>Atur akses berbagi (Share) di Google Docs / Google Drive menjadi <strong>"Siapa saja yang memiliki link" (Anyone with the link — Commenter/Editor)</strong> agar dosen dapat membuka dokumen dan sistem AI dapat membaca isi naskah Anda secara otomatis.</div>
+                            </div>
+                        </div>
 
                         <form onsubmit="submitStudentOnlineFile(event)" class="space-y-4">
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -3626,30 +3651,25 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
                                 </div>
                             </div>
 
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div>
-                                    <label class="block text-xs font-bold text-slate-700 mb-1">Unggah File Naskah (PDF / DOCX / TXT)</label>
-                                    <input type="file" id="mhs-on-file" accept=".pdf,.doc,.docx,.txt" ${cd.blocked ? 'disabled' : ''}
-                                        class="block w-full text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-2 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-sky-600 file:text-white hover:file:bg-sky-700">
-                                    <p class="text-[10px] text-slate-400 mt-1">Maksimal 600KB untuk unggahan langsung ke Cloud. Untuk file lebih besar, unggah ke Google Drive lalu tempel tautannya di samping.</p>
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-bold text-slate-700 mb-1">Atau Tautan Google Docs / Drive</label>
-                                    <input type="url" id="mhs-on-link" ${cd.blocked ? 'disabled' : ''} placeholder="https://docs.google.com/..."
-                                        class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Tautan Google Docs / Google Drive Naskah <span class="text-rose-500">*</span></label>
+                                <div class="relative">
+                                    <i data-lucide="link" class="w-4 h-4 text-sky-600 absolute left-3.5 top-3"></i>
+                                    <input type="url" id="mhs-on-link" required ${cd.blocked ? 'disabled' : ''} placeholder="https://docs.google.com/document/d/... atau https://drive.google.com/..."
+                                        class="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
                                 </div>
                             </div>
 
                             <div>
-                                <label class="block text-xs font-bold text-slate-700 mb-1">Ringkasan / Abstrak / Catatan untuk Dosen</label>
-                                <textarea id="mhs-on-notes" rows="3" ${cd.blocked ? 'disabled' : ''} placeholder="Tuliskan bagian yang ingin dikoreksi atau ringkasan isi proposal..."
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Ringkasan / Bagian yang Ingin Dikoreksi / Catatan untuk Dosen</label>
+                                <textarea id="mhs-on-notes" rows="3" ${cd.blocked ? 'disabled' : ''} placeholder="Tuliskan bagian bab/halaman yang ingin dikoreksi atau ringkasan isi proposal..."
                                     class="w-full p-3 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"></textarea>
                             </div>
 
                             <div class="pt-1 flex justify-end">
                                 <button type="submit" id="btn-mhs-on-submit" ${cd.blocked ? 'disabled' : ''} class="px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:bg-slate-400 text-white text-sm font-bold shadow-md transition flex items-center gap-2">
-                                    <i data-lucide="cloud-upload" class="w-4 h-4"></i>
-                                    <span>Kirim File Bimbingan Online</span>
+                                    <i data-lucide="send" class="w-4 h-4"></i>
+                                    <span>Kirim Tautan Bimbingan Online</span>
                                 </button>
                             </div>
                         </form>
@@ -3657,9 +3677,9 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
 
                     <!-- History & Feedback of Online Submissions -->
                     <div class="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-2xs">
-                        <h3 class="text-base font-extrabold text-slate-900 mb-4">Riwayat Kiriman & File Perbaikan dari Dosen</h3>
+                        <h3 class="text-base font-extrabold text-slate-900 mb-4">Riwayat Kiriman & Hasil Koreksi dari Dosen</h3>
                         ${mySubs.length === 0 ? `
-                            <div class="py-10 text-center text-xs text-slate-500">Belum ada file bimbingan online yang dikirimkan.</div>
+                            <div class="py-10 text-center text-xs text-slate-500">Belum ada tautan bimbingan online yang dikirimkan.</div>
                         ` : `
                             <div class="space-y-4">
                                 ${mySubs.map(sub => {
@@ -3671,11 +3691,14 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
                                         <div class="p-5 rounded-2xl border ${isRev ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200 bg-slate-50/60'} space-y-3">
                                             <div class="flex flex-wrap items-center justify-between gap-2">
                                                 <div>
-                                                    <div class="flex items-center gap-2">
+                                                    <div class="flex flex-wrap items-center gap-2">
                                                         <span class="px-2 py-0.5 rounded bg-sky-600 text-white text-[10px] font-extrabold">📅 ${formatIndoDate(sub.date)}</span>
                                                         <span class="text-sm font-extrabold text-slate-900">${sub.topic}</span>
                                                     </div>
-                                                    <div class="text-[11px] text-slate-500 mt-0.5">Diunggah pada ${sub.submittedAt} ${sub.fileName ? `• File: ${sub.fileName}` : ''}</div>
+                                                    <div class="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-2">
+                                                        <span>Dikirim pada ${sub.submittedAt}</span>
+                                                        ${sub.fileLink ? `<a href="${sub.fileLink}" target="_blank" rel="noopener noreferrer" class="text-sky-700 font-bold hover:underline inline-flex items-center gap-1"><i data-lucide="external-link" class="w-3 h-3"></i> Buka ${getLinkProviderLabel(sub.fileLink)} Saya</a>` : ''}
+                                                    </div>
                                                 </div>
                                                 <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold ${isRev ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-800'}">
                                                     ${isRev ? 'Sudah Dikoreksi Dosen' : 'Menunggu Koreksi Dosen'}
@@ -3690,18 +3713,11 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
                                                     </div>
 
                                                     <div class="flex flex-wrap gap-2">
-                                                        ${sub.review.dosenFileDataUrl ? `
-                                                            <a href="${sub.review.dosenFileDataUrl}" download="${sub.review.dosenFileName}"
-                                                                class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-2xs">
-                                                                <i data-lucide="file-down" class="w-4 h-4"></i>
-                                                                <span>Unduh File Perbaikan (${sub.review.dosenFileName})</span>
-                                                            </a>
-                                                        ` : ''}
                                                         ${sub.review.dosenLink ? `
-                                                            <a href="${sub.review.dosenLink}" target="_blank"
+                                                            <a href="${sub.review.dosenLink}" target="_blank" rel="noopener noreferrer"
                                                                 class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-2xs">
                                                                 <i data-lucide="external-link" class="w-4 h-4"></i>
-                                                                <span>Buka Tautan File Perbaikan</span>
+                                                                <span>Buka Tautan Hasil Koreksi Dosen</span>
                                                             </a>
                                                         ` : ''}
                                                     </div>
@@ -3744,7 +3760,6 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
 
             const date = document.getElementById('mhs-on-date').value;
             const topic = document.getElementById('mhs-on-topic').value.trim();
-            const fileInput = document.getElementById('mhs-on-file');
             const fileLink = document.getElementById('mhs-on-link').value.trim();
             const notes = document.getElementById('mhs-on-notes').value.trim();
 
@@ -3765,48 +3780,26 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
                 return;
             }
 
-            if ((!fileInput.files || !fileInput.files[0]) && !fileLink) {
-                Swal.fire('Lampiran Diperlukan', 'Silakan unggah file naskah atau tempelkan tautan Google Docs/Drive Anda.', 'warning');
+            if (!fileLink || !isValidCloudDocUrl(fileLink)) {
+                Swal.fire('Tautan Google Docs / Drive Diperlukan', 'Masukkan tautan lengkap Google Docs atau Google Drive naskah Anda (diawali https://...).', 'warning');
                 return;
             }
 
             const btn = document.getElementById('btn-mhs-on-submit');
             btn.disabled = true;
-            btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Memproses file...</span>`;
+            btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Memverifikasi tautan & mengirim...</span>`;
             lucide.createIcons();
 
-            let fileName = '';
-            let fileDataUrl = '';
-            let extractedText = '';
-
-            if (fileInput.files && fileInput.files[0]) {
-                const f = fileInput.files[0];
-                if (f.size > 600 * 1024) {
-                    btn.disabled = false;
-                    btn.innerHTML = `<i data-lucide="cloud-upload" class="w-4 h-4"></i><span>Kirim File Bimbingan Online</span>`;
-                    Swal.fire('Ukuran File Terlalu Besar', 'Maksimal ukuran unggahan file langsung ke Cloud adalah 600KB. Untuk file lebih besar, silakan unggah ke Google Drive lalu tempelkan tautannya.', 'warning');
-                    return;
-                }
-                fileName = f.name;
-                fileDataUrl = await readFileAsDataURL(f);
-                extractedText = await extractTextFromFile(f);
-            }
-
+            let extractedText = await fetchTextFromGoogleLink(fileLink);
             if (!extractedText && notes) {
                 extractedText = notes;
             }
-            if (fileLink && (!extractedText || extractedText === notes)) {
-    const linkText = await fetchTextFromGoogleLink(fileLink);
-    if (linkText) extractedText = linkText;
-}
 
             appState.onlineSubmissions.push({
                 id: 'on_' + Date.now(),
                 studentId: currentUser.id,
                 date,
                 topic,
-                fileName,
-                fileDataUrl,
                 fileLink,
                 notes,
                 extractedText,
@@ -3817,7 +3810,7 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
 
             saveState();
             renderApp();
-            Swal.fire('File Terkirim', `Naskah Anda telah terdaftar pada jadwal Bimbingan Online hari ${formatIndoDate(date)} dan siap dikoreksi dosen.`, 'success');
+            Swal.fire('Tautan Naskah Terkirim', `Tautan ${getLinkProviderLabel(fileLink)} Anda telah terdaftar pada jadwal Bimbingan Online hari ${formatIndoDate(date)} dan siap dikoreksi dosen.`, 'success');
         }
 
         function toggleOnlineActionItem(subId, idx) {
@@ -4057,22 +4050,15 @@ Susun laporan evaluasi secara ringkas, padat, dan terstruktur dengan format PERS
                                     </div>
                                 </div>
 
-                                <div class="flex flex-wrap gap-2">
-                                    ${sub.review.dosenFileDataUrl ? `
-                                        <a href="${sub.review.dosenFileDataUrl}" download="${sub.review.dosenFileName}"
-                                            class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-2xs">
-                                            <i data-lucide="file-down" class="w-4 h-4"></i>
-                                            <span>Unduh File Perbaikan Dosen (${sub.review.dosenFileName})</span>
-                                        </a>
-                                    ` : ''}
-                                    ${sub.review.dosenLink ? `
-                                        <a href="${sub.review.dosenLink}" target="_blank"
+                                ${sub.review.dosenLink ? `
+                                    <div class="flex flex-wrap gap-2">
+                                        <a href="${sub.review.dosenLink}" target="_blank" rel="noopener noreferrer"
                                             class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-2xs">
                                             <i data-lucide="external-link" class="w-4 h-4"></i>
-                                            <span>Buka Tautan File Perbaikan</span>
+                                            <span>Buka Tautan Hasil Koreksi Dosen</span>
                                         </a>
-                                    ` : ''}
-                                </div>
+                                    </div>
+                                ` : ''}
 
                                 <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-800 leading-relaxed whitespace-pre-line">
                                     ${sub.review.notes}
